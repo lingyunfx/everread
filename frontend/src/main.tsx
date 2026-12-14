@@ -8,6 +8,7 @@ import "./index.css";
 import { AccountPage, ChangePasswordPage } from "./pages/AccountPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { AdminPage } from "./pages/AdminPage";
 import { ManagePage } from "./pages/ManagePage";
 import { ShelfPage } from "./pages/ShelfPage";
 import { ReaderPage } from "./reader/ReaderPage";
@@ -32,6 +33,7 @@ const router = createBrowserRouter([
       { path: "/", element: <ShelfPage /> },
       { path: "/library", element: <LibraryPage /> },
       { path: "/manage", element: <ManagePage /> },
+      { path: "/admin/users", element: <AdminPage /> },
       { path: "/account", element: <AccountPage /> },
     ],
   },

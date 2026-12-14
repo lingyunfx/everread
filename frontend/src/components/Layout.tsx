@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookOpen, Library, LogOut, Settings, Upload } from "lucide-react";
+import { BookOpen, Library, LogOut, Settings } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -7,7 +7,6 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 const NAV = [
   { to: "/", label: "我的书架", icon: BookOpen, end: true },
   { to: "/library", label: "图书馆", icon: Library, end: false },
-  { to: "/manage", label: "我上传的书", icon: Upload, end: false },
 ];
 
 export function Layout() {

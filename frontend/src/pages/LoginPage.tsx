@@ -36,9 +36,9 @@ export function LoginPage() {
           <p className="mt-1 text-sm text-muted">永远都可以读书</p>
         </div>
         <label className="mb-1 block text-sm font-medium" htmlFor="email">
-          邮箱
+          账号或邮箱
         </label>
-        <Input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Input id="email" type="text" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label className="mt-4 mb-1 block text-sm font-medium" htmlFor="password">
           密码
         </label>

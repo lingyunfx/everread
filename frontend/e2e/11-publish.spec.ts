@@ -1,0 +1,32 @@
+import { test, expect } from "@playwright/test";
+import { GENERATED, newUserPage, upload } from "./helpers";
+import path from "node:path";
+
+test("上传公开、筛选全选、取消与批量分享", async ({ browser }) => {
+  const page = await newUserPage(browser, "alice");
+  await page.getByTestId("upload-button").click();
+  const publish = page.getByRole("checkbox", { name: /解析成功后公开/ });
+  await expect(publish).not.toBeChecked();
+  await publish.check();
+  await page.getByTestId("upload-input").setInputFiles(path.join(GENERATED, "示例中文.epub"));
+  await expect(page.getByTestId("upload-item")).toContainText("已公开");
+  await expect(publish).not.toBeChecked();
+  await upload(page, path.join(GENERATED, "示例UTF8.txt"));
+  await upload(page, path.join(GENERATED, "示例文本书.pdf"));
+  await page.reload();
+  await page.getByText("批量管理").click();
+  await page.getByPlaceholder("按书名搜索").fill("UTF8");
+  await page.getByLabel("全选当前结果").check();
+  await expect(page.getByText("已选 1 / 1 本可公开的书")).toBeVisible();
+  await page.getByPlaceholder("按书名搜索").clear();
+  await expect(page.getByText("已选 0 / 2 本可公开的书")).toBeVisible();
+  await page.getByLabel("全选", {exact: true}).check();
+  await page.getByText("公开到图书馆", {exact:true}).click();
+  await page.getByRole("button", {name:"取消"}).click();
+  await page.getByText("公开到图书馆", {exact:true}).click();
+  await page.getByText("确认公开").click();
+  await expect(page.getByText("已公开 2 本")).toBeVisible();
+  await page.goto("/library");
+  await expect(page.getByTestId("library-card")).toHaveCount(3);
+  await page.close();
+});

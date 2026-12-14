@@ -39,6 +39,7 @@ export interface Book {
   page_count: number | null;
   has_text_layer: boolean | null;
   has_cover: boolean;
+  cover_version?: string | null;
   is_owner: boolean;
   is_deleted: boolean;
   created_at: string;

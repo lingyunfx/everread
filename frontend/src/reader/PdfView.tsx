@@ -289,7 +289,7 @@ export default function PdfView(props: EngineProps & { rotation: number }) {
     [annotationAt],
   );
 
-  usePageTurn(stageRef, turn, { wheel: true, isAnnotationHit: (e) => !!annotationAt(e) });
+  usePageTurn(stageRef, turn, { wheel: true });
 
   // ---------- 对外接口 ----------
   useImperativeHandle(
@@ -399,7 +399,7 @@ export default function PdfView(props: EngineProps & { rotation: number }) {
           )}
         </div>
         <button
-          className="absolute top-1/2 left-1 -translate-y-1/2 rounded-full bg-surface/70 p-2 text-muted shadow-sm hover:text-fg disabled:opacity-0"
+          className="absolute z-20 top-1/2 left-1 -translate-y-1/2 rounded-full bg-surface/70 p-2 text-muted shadow-sm hover:text-fg disabled:opacity-0"
           onClick={() => turn(-1)}
           disabled={spread <= 0}
           aria-label="上一页"
@@ -407,7 +407,7 @@ export default function PdfView(props: EngineProps & { rotation: number }) {
           <ChevronLeft className="h-6 w-6" />
         </button>
         <button
-          className="absolute top-1/2 right-1 -translate-y-1/2 rounded-full bg-surface/70 p-2 text-muted shadow-sm hover:text-fg disabled:opacity-0"
+          className="absolute z-20 top-1/2 right-1 -translate-y-1/2 rounded-full bg-surface/70 p-2 text-muted shadow-sm hover:text-fg disabled:opacity-0"
           onClick={() => turn(1)}
           disabled={spread >= count - 1}
           aria-label="下一页"

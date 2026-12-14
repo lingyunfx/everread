@@ -11,6 +11,7 @@ interface Item {
   name: string;
   stage: Stage;
   progress: number;
+  shared?: boolean;
   message?: string;
   bookId?: string;
 }
@@ -24,6 +25,7 @@ const ACCEPT = ".pdf,.epub,.txt";
 export function Uploader({ onChanged }: { onChanged: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [open, setOpen] = useState(false);
+  const [publish, setPublish] = useState(false);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const onChangedRef = useRef(onChanged);
@@ -38,19 +40,20 @@ export function Uploader({ onChanged }: { onChanged: () => void }) {
     const list = Array.from(files);
     if (!list.length) return;
     setOpen(true);
+    setPublish(false);
     for (const file of list) {
       const key = `${file.name}-${Date.now()}-${Math.random()}`;
       setItems((l) => [{ key, name: file.name, stage: "uploading", progress: 0 }, ...l]);
-      uploadBook(file, (r) => patch(key, { progress: r })).then((res) => {
+      uploadBook(file, (r) => patch(key, { progress: r }), publish).then((res) => {
         if (res.ok) {
-          patch(key, { stage: res.book.status === "ready" ? "ready" : "processing", bookId: res.book.id });
+          patch(key, { stage: res.book.status === "ready" ? "ready" : "processing", bookId: res.book.id, shared: res.book.visibility === "public" });
           onChangedRef.current();
         } else {
           patch(key, { stage: "failed", message: res.message, bookId: res.bookId });
         }
       });
     }
-  }, []);
+  }, [publish]);
 
   // 轮询解析状态
   const processingKeys = items
@@ -64,7 +67,7 @@ export function Uploader({ onChanged }: { onChanged: () => void }) {
         try {
           const b = await api.book(it.bookId!);
           if (b.status === "ready") {
-            patch(it.key, { stage: "ready" });
+            patch(it.key, { stage: "ready", shared: b.visibility === "public" });
             onChangedRef.current();
           } else if (b.status === "failed") {
             patch(it.key, { stage: "failed", message: b.error ?? "解析失败" });
@@ -142,7 +145,7 @@ export function Uploader({ onChanged }: { onChanged: () => void }) {
         </div>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="上传书籍" width="max-w-lg">
+      <Modal open={open} onClose={() => { setOpen(false); setPublish(false); }} title="上传书籍" width="max-w-lg">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -152,8 +155,17 @@ export function Uploader({ onChanged }: { onChanged: () => void }) {
           <span className="text-sm">
             <span className="font-medium">点击选择文件</span>，或直接把文件拖到页面上
           </span>
-          <span className="text-xs text-muted">支持 PDF、EPUB、TXT，单个文件不超过 100 MB；上传后默认仅自己可见</span>
+          <span className="text-xs text-muted">支持 PDF、EPUB、TXT，单个文件不超过 100 MB</span>
         </button>
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg bg-surface-2 p-3 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent" checked={publish}
+            onChange={(e) => setPublish(e.target.checked)} />
+          <span>解析成功后公开到图书馆
+            <span className="mt-1 block text-xs text-muted">
+              仅对下次选择或拖入的这批文件生效。公开后，登录成员可阅读并下载原文件。
+            </span>
+          </span>
+        </label>
         {items.length > 0 && (
           <ul className="mt-4 max-h-72 space-y-1.5 overflow-y-auto">
             {items.map((it) => (
@@ -173,7 +185,7 @@ export function Uploader({ onChanged }: { onChanged: () => void }) {
                   {it.stage === "processing" && "解析中…"}
                   {it.stage === "ready" && (
                     <Link to={`/read/${it.bookId}`} className="font-medium text-fg underline">
-                      已加入书架，开始阅读
+                      已加入书架{it.shared ? " · 已公开" : " · 仅自己可见"}
                     </Link>
                   )}
                   {it.stage === "failed" && (

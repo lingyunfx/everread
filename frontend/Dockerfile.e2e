@@ -1,0 +1,7 @@
+FROM mcr.microsoft.com/playwright:v1.65.0-noble
+WORKDIR /tests/frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/e2e ./e2e
+COPY frontend/playwright.config.ts ./
+CMD ["npx", "playwright", "test", "e2e/07-regressions.spec.ts", "--reporter=list"]

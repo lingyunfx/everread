@@ -68,6 +68,36 @@ def list_shelf(
     return [_shelf_item(e, b, user, p) for e, b, p in session.exec(stmt).all()]
 
 
+@router.post("/shelf/actions/publish")
+def publish_shelf(book_ids: list[uuid.UUID], user: CurrentUser, session: SessionDep) -> dict[str, int]:
+    ids = sorted(set(book_ids))
+    if not ids:
+        raise HTTPException(422, "请选择要公开的书籍")
+    published = 0
+    # 分段查询以限制 SQL 参数数量，全部完成后统一提交。
+    for start in range(0, len(ids), 500):
+        books = session.exec(
+            select(Book)
+            .join(BookshelfEntry, col(BookshelfEntry.book_id) == Book.id)
+            .where(
+                col(Book.id).in_(ids[start:start + 500]),
+                Book.owner_id == user.id,
+                BookshelfEntry.user_id == user.id,
+                col(BookshelfEntry.on_shelf).is_(True),
+                col(Book.is_deleted).is_(False),
+                Book.status == BookStatus.ready,
+                Book.visibility == Visibility.private,
+            )
+            .order_by(col(Book.id))
+            .with_for_update()
+        ).all()
+        for book in books:
+            book.visibility = Visibility.public
+        published += len(books)
+    session.commit()
+    return {"published": published, "skipped": len(ids) - published}
+
+
 @router.post("/shelf/{book_id}", response_model=ShelfItem)
 def add_to_shelf(book_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> ShelfItem:
     """加入书架；对曾经移出的条目则恢复，原有阅读状态与记录保留。"""

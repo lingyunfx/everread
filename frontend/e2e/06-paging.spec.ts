@@ -36,7 +36,7 @@ test("书籍文件不以 application/pdf 返回，避免下载工具拦截", asy
   expect(res.headers()["content-disposition"]).toBeUndefined();
 });
 
-test("PDF 默认双页：封面单独，之后两两成对；点击两侧与方向键翻页", async () => {
+test("PDF 默认双页：封面单独，之后两两成对；点击正文不翻页，方向键和滚轮仍翻页", async () => {
   const id = await findBookId(page, "永读示例文本书");
   await page.goto(`/read/${id}`);
   const me = await apiGet<{ preferences: { page_layout: string } }>(page, "/api/v1/users/me");
@@ -47,9 +47,11 @@ test("PDF 默认双页：封面单独，之后两两成对；点击两侧与方�
   const stage = page.getByTestId("pdf-scroll");
   await expect(stage).toHaveAttribute("data-spread", "1");
 
-  // 点击右侧区域 → 下一组 2-3
+  // 点击右侧正文不翻页；显式按钮仍可翻页
   const box = (await stage.boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+  await expect(stage).toHaveAttribute("data-spread", "1");
+  await page.getByRole("button", { name: "下一页", exact: true }).click();
   await expect(stage).toHaveAttribute("data-spread", "2,3");
   await expect(page.getByTestId("location-label")).toHaveText("第 2–3 / 120 页");
   await expect(page.getByTestId("pdf-page-2")).toBeVisible();
@@ -60,8 +62,10 @@ test("PDF 默认双页：封面单独，之后两两成对；点击两侧与方�
   await expect(stage).toHaveAttribute("data-spread", "4,5");
   await page.keyboard.press("ArrowLeft");
   await expect(stage).toHaveAttribute("data-spread", "2,3");
-  // 点击左侧区域
+  // 点击左侧正文不翻页
   await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2);
+  await expect(stage).toHaveAttribute("data-spread", "2,3");
+  await page.getByRole("button", { name: "上一页", exact: true }).click();
   await expect(stage).toHaveAttribute("data-spread", "1");
   // 滚轮
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

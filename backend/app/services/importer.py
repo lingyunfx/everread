@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.core.db import engine
-from app.models import Book, BookFormat, BookStatus
+from app.models import Book, BookFormat, BookStatus, Visibility
 from app.services import storage
 
 log = logging.getLogger(__name__)
@@ -80,7 +80,7 @@ def detect_format(filename: str, path: Path) -> BookFormat:
     return fmt
 
 
-async def run_parse(book_id: uuid.UUID, encoding: str | None = None) -> None:
+async def run_parse(book_id: uuid.UUID, encoding: str | None = None, *, publish: bool = False) -> None:
     """在受限并发的子进程中解析书籍，并把结果写回数据库。"""
     async with _get_semaphore():
         with Session(engine) as session:
@@ -128,6 +128,8 @@ async def run_parse(book_id: uuid.UUID, encoding: str | None = None) -> None:
                 return
             if result.get("ok"):
                 book.status = BookStatus.ready
+                if publish:
+                    book.visibility = Visibility.public
                 book.error = None
                 # 用户已经手动改过的书名/作者不被元数据覆盖
                 if result.get("title") and book.meta.get("title_from") == "filename":

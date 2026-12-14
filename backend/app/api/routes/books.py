@@ -1,11 +1,13 @@
 """书籍上传、管理与受鉴权的文件读取。"""
 
+import io
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse
+from PIL import Image, ImageOps
 from sqlmodel import col, delete, select
 
 from app.api.convert import book_detail, book_public
@@ -36,7 +38,10 @@ READER_MEDIA_TYPE = "application/x-everread-book"
     status_code=status.HTTP_201_CREATED,
     responses={409: {"model": DuplicateError}},
 )
-async def upload_book(file: UploadFile, user: CurrentUser, session: SessionDep, background: BackgroundTasks):
+async def upload_book(
+    file: UploadFile, user: CurrentUser, session: SessionDep, background: BackgroundTasks,
+    publish: bool = Form(False),
+):
     filename = Path(file.filename or "未命名").name
     tmp, digest, size = await importer.save_upload(file)
     try:
@@ -67,7 +72,7 @@ async def upload_book(file: UploadFile, user: CurrentUser, session: SessionDep, 
     session.add(BookshelfEntry(user_id=user.id, book_id=book.id))
     session.commit()
     session.refresh(book)
-    background.add_task(importer.run_parse, book.id)
+    background.add_task(importer.run_parse, book.id, publish=publish)
     return book_public(book, user)
 
 
@@ -97,7 +102,9 @@ def update_book(book_id: uuid.UUID, body: BookUpdate, user: CurrentUser, session
     book = get_owned_book(session, user, book_id)
     data = body.model_dump(exclude_unset=True)
     if "title" in data:
-        book.title = data["title"].strip() or book.title
+        if not (data["title"] or "").strip():
+            raise HTTPException(422, "书名不能为空")
+        book.title = data["title"].strip()
         book.meta = {**book.meta, "title_from": "user"}
     if "author" in data:
         book.author = (data["author"] or "").strip() or None
@@ -208,10 +215,92 @@ def book_txt(book_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> File
     return FileResponse(path, media_type="application/json", headers={"Cache-Control": "private, no-store"})
 
 
+def _custom_path(book_id: uuid.UUID, version: str) -> Path:
+    return storage.book_dir(book_id) / f"custom-{uuid.UUID(version)}.jpg"
+
+
+def _cover_jpeg(file: UploadFile) -> bytes:
+    limit = 5 * 1024 * 1024
+    raw = file.file.read(limit + 1)
+    if len(raw) > limit:
+        raise HTTPException(413, "封面不能超过 5 MB")
+    try:
+        with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 20_000_000:
+                raise HTTPException(422, "封面不能超过 2000 万像素")
+            image.thumbnail((900, 1200))
+            rgba = ImageOps.exif_transpose(image).convert("RGBA")
+            canvas = Image.new("RGB", rgba.size, "white")
+            canvas.paste(rgba, mask=rgba.getchannel("A"))
+            output = io.BytesIO()
+            canvas.save(output, "JPEG", quality=90)
+            return output.getvalue()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "请上传有效的 JPG、PNG 或 WebP 图片") from exc
+
+
+@router.put("/{book_id}/details", response_model=BookPublic)
+def edit_details(
+    book_id: uuid.UUID, user: CurrentUser, session: SessionDep,
+    title: str = Form(max_length=500), author: str = Form("", max_length=500),
+    cover: UploadFile | None = None, reset_cover: bool = Form(False),
+) -> BookPublic:
+    book = get_owned_book(session, user, book_id)
+    if not title.strip() or (cover and reset_cover):
+        raise HTTPException(422, "请检查书名和封面选项")
+    jpeg = _cover_jpeg(cover) if cover else None
+    session.refresh(book, with_for_update=True)
+    if book.is_deleted or book.status == BookStatus.processing:
+        raise HTTPException(409, "书籍已删除或正在解析，请刷新后重试")
+    old = book.meta.get("custom_cover")
+    meta = {**book.meta, "title_from": "user"}
+    book.title = title.strip()
+    book.author = author.strip() or None
+    new_path = None
+    if jpeg:
+        meta["custom_cover"] = str(uuid.uuid4())
+        new_path = _custom_path(book.id, meta["custom_cover"])
+    elif reset_cover:
+        meta.pop("custom_cover", None)
+    book.meta = meta
+    try:
+        if new_path:
+            new_path.write_bytes(jpeg)
+        session.commit()
+    except Exception:
+        session.rollback()
+        if new_path:
+            new_path.unlink(missing_ok=True)
+        raise
+    if old and (jpeg or reset_cover):
+        try:
+            _custom_path(book_id, old).unlink(missing_ok=True)
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("未能清理旧封面 %s", book_id)
+    session.refresh(book)
+    return book_public(book, user)
+
+
 @router.get("/{book_id}/cover")
 def book_cover(book_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> FileResponse:
     book = get_readable_book(session, user, book_id, require_ready=False)
-    path = storage.cover_path(book.id)
-    if not book.has_cover or not path.exists():
+    version = book.meta.get("custom_cover")
+    path = _custom_path(book.id, version) if version else storage.cover_path(book.id)
+    if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "没有封面")
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/{book_id}/download")
+def download_book(book_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> FileResponse:
+    """下载公开书籍原文件；下载完成的文件不受后续撤回影响。"""
+    from app.models import Visibility
+    book = get_readable_book(session, user, book_id)
+    if book.visibility != Visibility.public:
+        raise HTTPException(404, "书籍未公开或不可下载")
+    path = storage.original_path(book)
+    if not path.is_file():
+        raise HTTPException(404, "文件不存在")
+    return FileResponse(path, media_type="application/octet-stream", filename=book.original_filename,
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

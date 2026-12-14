@@ -10,7 +10,7 @@ import type { Annotation, EpubLocator } from "../api/types";
 import { Spinner } from "../components/ui";
 import type { EngineProps, LocationInfo, TocItem } from "./types";
 import { HIGHLIGHT_COLORS } from "./types";
-import { MIN_DOUBLE_WIDTH, usePageTurn, zoneOf } from "./pageTurn";
+import { MIN_DOUBLE_WIDTH, usePageTurn } from "./pageTurn";
 
 interface NavItem {
   label: string;
@@ -117,9 +117,7 @@ export default function EpubView(props: EngineProps) {
         // epub.js 在拖动过程中也会触发 selected：按住鼠标时先暂存，松开后再弹出菜单
         let mouseDown = false;
         let pendingCfi: string | null = null;
-        let downAt: { x: number; y: number } | null = null;
-        rendition.on("mousedown", (e: MouseEvent) => {
-          downAt = { x: e.clientX, y: e.clientY };
+        rendition.on("mousedown", () => {
           mouseDown = true;
           pendingCfi = null;
           cb.current.onSelection(null);
@@ -152,16 +150,7 @@ export default function EpubView(props: EngineProps) {
           const doc = (e.target as Node).ownerDocument;
           if (!doc?.getSelection()?.isCollapsed) return;
           cb.current.onSelection(null);
-          const start = downAt;
-          downAt = null;
-          if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
-          if ((e.target as Element).closest?.("a")) return;
-          // iframe 内坐标换算到外层，按左右区域翻页
-          const frame = (e.view as Window | null)?.frameElement?.getBoundingClientRect();
-          const wrap = wrapRef.current?.getBoundingClientRect();
-          if (!frame || !wrap) return;
-          const dir = zoneOf(e.clientX + frame.left, wrap);
-          if (dir) turnRef.current(dir);
+
         });
         // iframe 内的键盘与滚轮也用来翻页
         rendition.hooks.content.register((contents: { document: Document }) => {
@@ -212,7 +201,7 @@ export default function EpubView(props: EngineProps) {
   }, []);
   const turnRef = useRef(turn);
   // 点到高亮（epub.js 画在外层 SVG 里）时不翻页
-  usePageTurn(wrapRef, turn, { wheel: true, isAnnotationHit: (e) => !!(e.target as Element).closest?.("svg g") });
+  usePageTurn(wrapRef, turn, { wheel: true });
 
   // 单双页切换：epub.js 会按内容锚点重新排版
   useEffect(() => {

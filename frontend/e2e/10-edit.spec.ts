@@ -1,0 +1,30 @@
+import { test, expect } from "@playwright/test";
+import { GENERATED, newUserPage, upload } from "./helpers";
+import path from "node:path";
+
+test("书架编辑书名和封面，管理页恢复原封面", async ({ browser }) => {
+  const page = await newUserPage(browser, "alice");
+  await upload(page, path.join(GENERATED, "示例UTF8.txt"));
+  await page.reload();
+  const card = page.getByTestId("shelf-card").filter({ hasText: "示例UTF8" });
+  await card.getByLabel("更多操作").click();
+  await card.getByText("编辑书名和封面").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("书名").fill("山间手记");
+  await dialog.getByLabel("作者").fill("山风");
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 90, height: 120 } });
+  await dialog.getByLabel("上传封面").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: png });
+  await expect(dialog.getByAltText("新封面预览")).toBeVisible();
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByAltText("山间手记")).toHaveJSProperty("naturalWidth", 90);
+  await page.goto("/manage");
+  const row = page.getByTestId("manage-row").filter({ hasText: "山间手记" });
+  await expect(row).toContainText("山风");
+  await expect(row.getByRole("img")).toHaveJSProperty("naturalWidth", 90);
+  await row.getByTitle("编辑信息").click();
+  await dialog.getByText("恢复原封面").click();
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByRole("img")).toHaveCount(0);
+  await page.close();
+});

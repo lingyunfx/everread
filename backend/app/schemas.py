@@ -85,6 +85,7 @@ class BookPublic(BaseModel):
     page_count: int | None
     has_text_layer: bool | None
     has_cover: bool
+    cover_version: str | None = None
     is_owner: bool
     is_deleted: bool
     created_at: datetime

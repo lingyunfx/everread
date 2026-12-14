@@ -1,11 +1,11 @@
-import clsx from "clsx";
+import { EditDialog } from "../components/EditDialog";
 import { Globe, Lock, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import type { Book } from "../api/types";
 import { BookCover } from "../components/BookCover";
-import { Button, Input, Modal, Spinner, formatSize, useToast } from "../components/ui";
+import { Button, Modal, Spinner, formatSize, useToast } from "../components/ui";
 
 const ENCODINGS = ["utf-8", "gb18030", "big5", "utf-16", "shift_jis", "euc-kr"];
 
@@ -88,8 +88,8 @@ export function ManagePage() {
                 {(b.status === "failed" || b.format === "txt") && b.status !== "processing" && (
                   <RetryButton book={b} onDone={load} />
                 )}
-                <Button size="icon" variant="ghost" title="编辑信息" onClick={() => setEditing(b)}>
-                  <Pencil className="h-4 w-4" />
+                <Button size="sm" variant="ghost" disabled={b.status === "processing"} title="编辑信息" onClick={() => setEditing(b)}>
+                  <Pencil className="h-4 w-4" /> 编辑
                 </Button>
                 <Button
                   size="icon"
@@ -187,49 +187,5 @@ function RetryButton({ book, onDone }: { book: Book; onDone: () => void }) {
         </select>
       </Modal>
     </>
-  );
-}
-
-function EditDialog({ book, onClose, onSaved }: { book: Book; onClose: () => void; onSaved: () => void }) {
-  const [title, setTitle] = useState(book.title);
-  const [author, setAuthor] = useState(book.author ?? "");
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="编辑书籍信息"
-      footer={
-        <>
-          <Button onClick={onClose}>取消</Button>
-          <Button
-            variant="primary"
-            loading={busy}
-            disabled={!title.trim()}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await api.updateBook(book.id, { title: title.trim(), author: author.trim() || null });
-                toast("已保存");
-                onSaved();
-                onClose();
-              } catch (e) {
-                toast((e as Error).message, "error");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            保存
-          </Button>
-        </>
-      }
-    >
-      <label className="mb-1 block text-sm" htmlFor="t">书名</label>
-      <Input id="t" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <label className={clsx("mt-3 mb-1 block text-sm")} htmlFor="a">作者</label>
-      <Input id="a" value={author} onChange={(e) => setAuthor(e.target.value)} />
-    </Modal>
   );
 }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, setToken } from "../api/client";
 import { useAuth, useUser } from "../auth/AuthContext";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
@@ -84,6 +84,19 @@ export function AccountPage() {
         </p>
       </section>
       <section>
+        <h2 className="mb-3 font-semibold">管理</h2>
+        <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+          <Link to="/manage" className="block rounded-lg p-4 hover:bg-surface-2">
+            <span className="font-medium">我上传的书</span>
+            <p className="mt-1 text-sm text-muted">管理书籍信息、公开范围和原文件</p>
+          </Link>
+          {user.is_admin && <Link to="/admin/users" className="block rounded-lg p-4 hover:bg-surface-2">
+            <span className="font-medium">用户管理</span>
+            <p className="mt-1 text-sm text-muted">创建成员账号、启用或停用、重置密码</p>
+          </Link>}
+        </div>
+      </section>
+      <section>
         <h2 className="mb-3 font-semibold">阅读主题</h2>
         <ThemeSwitcher className="w-fit" />
       </section>
@@ -92,16 +105,7 @@ export function AccountPage() {
         <p className="mb-3 text-xs text-muted">修改后，其他设备上的登录会失效。</p>
         <PasswordForm onDone={() => toast("密码已修改")} />
       </section>
-      {user.is_admin && (
-        <section className="rounded-lg border border-border bg-surface p-4 text-sm">
-          <h2 className="mb-2 font-semibold">管理朋友账号</h2>
-          <p className="mb-2 text-muted">当前版本通过服务器命令行管理账号：</p>
-          <pre className="overflow-x-auto rounded bg-surface-2 p-3 text-xs leading-relaxed">{`docker compose exec backend python -m app.cli create-user friend@example.com --name 小明
-docker compose exec backend python -m app.cli reset-password friend@example.com
-docker compose exec backend python -m app.cli disable-user friend@example.com
-docker compose exec backend python -m app.cli list-users`}</pre>
-        </section>
-      )}
+
     </div>
   );
 }

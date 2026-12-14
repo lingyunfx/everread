@@ -55,6 +55,14 @@ export function useProgressSync(bookId: string, userId: string, enabled: boolean
               moved.current = true;
               return;
             }
+            if (p) {
+              conflictRef.current = true;
+              setConflict(p);
+              setStatus("conflict");
+              moved.current = true;
+              setInitial({ ...p, locator: l.locator, percent: l.percent });
+              return;
+            }
           } catch {
             localStorage.removeItem(storageKey);
           }
@@ -78,7 +86,7 @@ export function useProgressSync(bookId: string, userId: string, enabled: boolean
       try {
         const res = await api.saveProgress(
           bookId,
-          { locator: p.locator, percent: p.percent, base_revision: revision.current, force: opts.force, device: deviceName() },
+          { locator: p.locator, percent: p.percent, base_revision: p.base, force: opts.force, device: deviceName() },
           opts.keepalive,
         );
         revision.current = res.revision;
@@ -88,6 +96,10 @@ export function useProgressSync(bookId: string, userId: string, enabled: boolean
           localStorage.removeItem(storageKey);
           setStatus("saved");
         } else {
+          if (pending.current) {
+            pending.current.base = res.revision;
+            localStorage.setItem(storageKey, JSON.stringify(pending.current));
+          }
           setStatus("pending");
         }
       } catch (e) {
@@ -96,13 +108,13 @@ export function useProgressSync(bookId: string, userId: string, enabled: boolean
           conflictRef.current = true;
           setConflict(current);
           setStatus("conflict");
-        } else if (e instanceof ApiError && e.status !== 0) {
+        } else if (e instanceof ApiError && [401, 403, 404, 410].includes(e.status)) {
           // 书籍已不可访问等：放弃保存
           pending.current = null;
           localStorage.removeItem(storageKey);
           setStatus("idle");
         } else {
-          localStorage.setItem(storageKey, JSON.stringify({ ...p, base: revision.current }));
+          localStorage.setItem(storageKey, JSON.stringify(pending.current ?? p));
           setStatus("offline");
         }
       } finally {

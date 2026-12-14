@@ -114,6 +114,8 @@ export const api = {
   book: (id: string) => request<BookDetail>(`/books/${id}`),
   updateBook: (id: string, data: { title?: string; author?: string | null; visibility?: Visibility }) =>
     request<Book>(`/books/${id}`, { method: "PATCH", json: data }),
+  editDetails: (id: string, body: FormData) =>
+    request<Book>(`/books/${id}/details`, { method: "PUT", body }),
   retryBook: (id: string, encoding?: string) =>
     request<Book>(`/books/${id}/retry`, { method: "POST", json: { encoding: encoding || null } }),
   deleteImpact: (id: string) => request<{ other_readers: number }>(`/books/${id}/delete-impact`),
@@ -122,6 +124,8 @@ export const api = {
   txtContent: (id: string) => request<{ encoding: string; paragraphs: string[] }>(`/books/${id}/txt`),
 
   // 书架 / 图书馆
+  publishShelf: (ids: string[]) =>
+    request<{ published: number; skipped: number }>("/shelf/actions/publish", { method: "POST", json: ids }),
   shelf: (params: { read_status?: ReadStatus; q?: string; sort?: string; removed?: boolean }) =>
     request<ShelfItem[]>(`/shelf${q(params)}`),
   addToShelf: (id: string) => request<ShelfItem>(`/shelf/${id}`, { method: "POST" }),
@@ -168,6 +172,7 @@ export const api = {
 export function uploadBook(
   file: File,
   onProgress: (ratio: number) => void,
+  publish = false,
 ): Promise<{ ok: true; book: Book } | { ok: false; status: number; message: string; bookId?: string }> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
@@ -189,6 +194,7 @@ export function uploadBook(
     xhr.onerror = () => resolve({ ok: false, status: 0, message: "网络连接失败" });
     const form = new FormData();
     form.append("file", file);
+    form.append("publish", String(publish));
     xhr.send(form);
   });
 }
@@ -201,4 +207,22 @@ export function uuid(): string {
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+
+/** 使用鉴权请求下载，不把令牌暴露在 URL 中。 */
+export async function downloadBook(id: string, filename: string) {
+  const response = await fetch(`${API}/books/${id}/download`, { headers: authHeaders() });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(errorMessage(data, response.status));
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

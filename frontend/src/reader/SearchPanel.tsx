@@ -34,11 +34,16 @@ export function SearchPanel({
   const [progress, setProgress] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestId = useRef(0);
+  const [error, setError] = useState("");
 
   useEffect(() => inputRef.current?.focus(), []);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => { requestId.current++; abortRef.current?.abort(); }, []);
 
   const run = async (q: string, k: Kind) => {
+    const id = ++requestId.current;
+    setError("");
+    setRunning(false);
     abortRef.current?.abort();
     setSubmitted(q);
     setTextHits([]);
@@ -54,7 +59,7 @@ export function SearchPanel({
       // 渐进返回结果：缓冲后批量更新界面
       let buf: SearchHit[] = [];
       const flush = () => {
-        if (buf.length) {
+        if (buf.length && id === requestId.current) {
           const b = buf;
           buf = [];
           setTextHits((h) => [...h, ...b]);
@@ -62,21 +67,43 @@ export function SearchPanel({
       };
       const iv = setInterval(flush, 150);
       try {
-        await engine.current?.search(q, (h) => buf.push(h), ctrl.signal, setProgress);
+        await engine.current?.search(q, (h) => buf.push(h), ctrl.signal, (p) => { if (id === requestId.current) setProgress(p); });
+      } catch {
+        if (id === requestId.current && !ctrl.signal.aborted) setError("搜索失败，请重试");
       } finally {
         clearInterval(iv);
         flush();
-        if (abortRef.current === ctrl) setRunning(false);
+        if (id === requestId.current) setRunning(false);
       }
     } else {
       setRunning(true);
       try {
         const r = await api.searchRecords(bookId, q.trim(), k);
+        if (id !== requestId.current) return;
         setRecords(r.items);
         setTotal(r.total);
+      } catch {
+        if (id === requestId.current) setError("搜索失败，请重试");
       } finally {
-        setRunning(false);
+        if (id === requestId.current) setRunning(false);
       }
+    }
+  };
+
+  const loadMore = async () => {
+    if (kind === "text" || running) return;
+    const id = requestId.current;
+    setRunning(true);
+    setError("");
+    try {
+      const r = await api.searchRecords(bookId, submitted.trim(), kind, records.length);
+      if (id !== requestId.current) return;
+      setRecords((items) => [...items, ...r.items]);
+      setTotal(r.total);
+    } catch {
+      if (id === requestId.current) setError("加载失败，请重试");
+    } finally {
+      if (id === requestId.current) setRunning(false);
     }
   };
 
@@ -182,6 +209,12 @@ export function SearchPanel({
               </li>
             ))}
         </ul>
+        {error && <p role="alert" className="p-3 text-sm">{error}</p>}
+        {kind !== "text" && records.length < total && (
+          <button className="w-full p-3 text-sm underline" disabled={running} onClick={loadMore}>
+            {running ? "加载中…" : "加载更多"}
+          </button>
+        )}
       </div>
     </div>
   );

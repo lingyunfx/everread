@@ -4,29 +4,28 @@ import { API, authHeaders } from "../api/client";
 import type { Book } from "../api/types";
 
 // 封面接口需要鉴权，<img> 无法携带请求头，这里取回 blob 后再显示
-const cache = new Map<string, string>();
-
 export function useCoverUrl(book: Book): string | null {
-  const [url, setUrl] = useState<string | null>(() => cache.get(book.id) ?? null);
+  const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!book.has_cover || cache.has(book.id)) {
-      setUrl(cache.get(book.id) ?? null);
-      return;
-    }
-    let cancelled = false;
-    fetch(`${API}/books/${book.id}/cover`, { headers: authHeaders() })
+    setUrl(null);
+    if (!book.has_cover) return;
+    const controller = new AbortController();
+    let preview: string | undefined;
+    fetch(`${API}/books/${book.id}/cover?v=${book.cover_version ?? "original"}`, {
+      headers: authHeaders(), signal: controller.signal, cache: "no-store",
+    })
       .then((r) => (r.ok ? r.blob() : null))
       .then((blob) => {
-        if (!blob || cancelled) return;
-        const u = URL.createObjectURL(blob);
-        cache.set(book.id, u);
-        setUrl(u);
+        if (!blob || controller.signal.aborted) return;
+        preview = URL.createObjectURL(blob);
+        setUrl(preview);
       })
       .catch(() => {});
     return () => {
-      cancelled = true;
+      controller.abort();
+      if (preview) URL.revokeObjectURL(preview);
     };
-  }, [book.id, book.has_cover]);
+  }, [book.id, book.has_cover, book.cover_version]);
   return url;
 }
 
@@ -39,7 +38,7 @@ export function BookCover({ book, className }: { book: Book; className?: string 
   return (
     <div className={clsx("relative aspect-[3/4] overflow-hidden rounded-md border border-border bg-surface-2", className)}>
       {url ? (
-        <img src={url} alt={book.title} className="h-full w-full object-cover" />
+        <img src={url} alt={book.title} className="h-full w-full object-contain" />
       ) : (
         // 缺封面时的占位
         <div className="flex h-full w-full flex-col justify-between p-3 text-white" style={{ background: color }}>
